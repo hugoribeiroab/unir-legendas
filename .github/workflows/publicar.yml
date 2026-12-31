@@ -107,7 +107,7 @@ jobs:
           numero="${VERSAO#v}"
           {
             printf '%s\n\n' "${NOVIDADES:-Melhorias e correções.}"
-            echo "**Windows:** baixe \`Unir-Legendas-Windows.exe\`. Quem já tem a versão 2.0.0 ou mais nova recebe o aviso no próprio app."
+            echo "**Windows:** baixe \`Unir-Legendas-Windows.exe\`."
             echo
             echo "**Mac (macOS 12 ou mais novo):** baixe \`Unir-Legendas-Mac-Apple-Silicon.zip\` se o chip for M1 ou mais novo, ou \`Unir-Legendas-Mac-Intel.zip\` se o processador for Intel. Veja [como abrir na primeira vez](https://github.com/$GH_REPO#no-mac)."
             echo
