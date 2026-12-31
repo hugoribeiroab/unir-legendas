@@ -741,14 +741,17 @@ class Janela:
         px = self.px
         for w in self.aviso.winfo_children():
             w.destroy()
-        self.texto_aviso = ttk.Label(self.aviso, text=T("nova_versao", v=self.nova.numero),
-                                     style="Aviso.TLabel")
-        self.texto_aviso.pack(side="left", padx=(px(12), 0), pady=px(6))
-        link = self.criar_link(self.aviso, T("novidades"),
-                               lambda: webbrowser.open(atualizador.pagina()))
-        link.configure(background="#e8effc")
+        # O botão e o link ficam presos à direita, e o texto ocupa o resto. Assim nada se move
+        # quando o texto muda, o que no Windows deixava uma cópia do link desenhada na tela.
         self.botao_atualizar = ttk.Button(self.aviso, text=T("atualizar"), command=self.atualizar_app)
         self.botao_atualizar.pack(side="right", padx=px(6), pady=px(6))
+        link = self.criar_link(self.aviso, T("novidades"),
+                               lambda: webbrowser.open(atualizador.pagina()))
+        link.configure(style="Aviso.TLabel")
+        link.pack_configure(side="right", padx=(0, px(4)))
+        self.texto_aviso = ttk.Label(self.aviso, text=T("nova_versao", v=self.nova.numero),
+                                     style="Aviso.TLabel")
+        self.texto_aviso.pack(side="left", fill="both", expand=True, padx=(px(12), 0))
         self.aviso.grid()
         self.atualizar()
 
