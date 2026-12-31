@@ -50,10 +50,18 @@ def numeros(texto):
     return tuple(int(n) for n in m.groups()) if m else None
 
 
+def _certificados():
+    """No Mac, o Python embutido não acha os certificados do sistema: usa os do certifi."""
+    if sys.platform != "darwin":
+        return None
+    import ssl
+    return ssl.create_default_context(cafile=str(Path(sys._MEIPASS) / "cacert.pem"))
+
+
 def _abrir(url, limite):
     pedido = urllib.request.Request(url, headers={
         "User-Agent": f"UnirLegendas/{versao.VERSAO}", "Accept": "*/*"})
-    return urllib.request.urlopen(pedido, timeout=limite)
+    return urllib.request.urlopen(pedido, timeout=limite, context=_certificados())
 
 
 def procurar():

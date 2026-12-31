@@ -5,6 +5,7 @@ Requer Python 3.8+ e ffmpeg. No Windows, basta dar dois cliques neste arquivo.
 O vídeo e a legenda originais não são alterados: o resultado vai para a pasta
 Downloads, ou para a pasta definida na engrenagem.
 """
+import base64
 import json
 import math
 import os
@@ -17,7 +18,9 @@ import tempfile
 import threading
 import time
 import tkinter as tk
+import unicodedata
 import webbrowser
+import zlib
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
@@ -29,9 +32,15 @@ from textos import T
 
 VIDEOS = (".mp4", ".mkv", ".mov", ".m4v", ".avi")
 LEGENDAS = (".srt", ".ass", ".vtt")
-FFMPEG_VERSAO = "9.0.2"  # versão embutida no .exe; mude junto com o ffmpeg.exe
-FFMPEG_FONTE = f"https://github.com/FFmpeg/FFmpeg/tree/n{FFMPEG_VERSAO}"
-FFMPEG_PACOTE = f"https://github.com/GyanD/codexffmpeg/releases/tag/{FFMPEG_VERSAO}"
+MAC = sys.platform == "darwin"
+if MAC:  # jellyfin-ffmpeg embutido no .app; mude junto em ferramentas/mac/montar.py
+    FFMPEG_VERSAO = "8.1.4"
+    FFMPEG_FONTE = f"https://github.com/jellyfin/jellyfin-ffmpeg/tree/v{FFMPEG_VERSAO}-1"
+    FFMPEG_PACOTE = f"https://github.com/jellyfin/jellyfin-ffmpeg/releases/tag/v{FFMPEG_VERSAO}-1"
+else:
+    FFMPEG_VERSAO = "9.0.2"  # versão embutida no .exe; mude junto com o ffmpeg.exe
+    FFMPEG_FONTE = f"https://github.com/FFmpeg/FFmpeg/tree/n{FFMPEG_VERSAO}"
+    FFMPEG_PACOTE = f"https://github.com/GyanD/codexffmpeg/releases/tag/{FFMPEG_VERSAO}"
 # Codificadores: (nome exibido, opções fixas, ajustes de qualidade, folga).
 # Cada ajuste é (opção, valor inicial, passo). Um "ponto" a mais soma um passo e reduz o
 # arquivo em cerca de 11%; a folga é o máximo de pontos, para a imagem não piorar demais.
@@ -74,6 +83,39 @@ def montar_placas(h265):
     }
 
 
+# Ajuste especial para placas que só aceitam taxa de bits: o valor sai do tamanho desejado.
+TAXA = "taxa"
+TAXA_PADRAO, TAXA_MAXIMA = 8_000_000, 80_000_000  # em bits por segundo
+
+
+def montar_placas_mac(h265):
+    """No Mac há um só codificador. O -q:v (1 a 100, maior é melhor) só existe no Apple
+    Silicon; no Intel ele falha no teste e vale a opção seguinte, por taxa de bits.
+
+    Valores medidos num M5 com SSIM e XPSNR: o Caprichado equivale ao x264 em CRF 18 (ou ao
+    x265 em 21) e o Rápido, a uns 2 pontos de CRF a mais. No H.264, -prio_speed e -spatial_aq
+    não mudaram nada. Quadros B só ajudaram no H.265 (arquivo uns 14% menor)."""
+    video = ["-c:v", "hevc_videotoolbox" if h265 else "h264_videotoolbox"]
+    quadros_b = ["-bf", "2"] if h265 else []
+    rapido, caprichado = ([("-q:v", q, -2)] for q in ((74, 78) if h265 else (76, 80)))
+    taxa = ("Apple", video, [("-b:v", TAXA, 0)], 0)
+    return {
+        "rapido": [
+            ("Apple", video + quadros_b + ["-prio_speed", "1"], rapido, 6),
+            ("Apple", video, rapido, 6),
+            taxa,
+        ],
+        "caprichado": [
+            ("Apple", video + quadros_b + ["-prio_speed", "0"], caprichado, 6),
+            ("Apple", video, caprichado, 6),
+            taxa,
+        ],
+        "economia": [],  # só processador
+    }
+
+
+if MAC:
+    montar_placas = montar_placas_mac
 PLACAS = {"h264": montar_placas(False), "h265": montar_placas(True)}
 PROCESSADOR = {
     "h264": ("", ["-c:v", "libx264", "-preset", "medium"], [("-crf", 18, 1)], 5),
@@ -120,6 +162,8 @@ def pasta_downloads():
 def arquivo_config():
     if os.name == "nt":
         base = Path(os.environ.get("APPDATA") or Path.home())
+    elif MAC:
+        base = Path.home() / "Library" / "Application Support"
     else:
         base = Path.home() / ".config"
     return base / "Unir Legendas" / "config.json"
@@ -153,6 +197,8 @@ def achar_ffmpeg():
     """No .exe usa o ffmpeg embutido; no script, o do PATH ou o da mesma pasta."""
     nome = "ffmpeg.exe" if os.name == "nt" else "ffmpeg"
     embutido = Path(getattr(sys, "_MEIPASS", "")) / nome
+    if MAC:  # no .app, os programas ficam em Contents/MacOS
+        embutido = Path(sys.executable).parent / nome
     if getattr(sys, "frozen", False) and embutido.is_file():
         return str(embutido)
     local = Path(__file__).resolve().parent / nome
@@ -166,15 +212,21 @@ def episodio(nome):
     return (int(m[1] or m[3]), int(m[2] or m[4])) if m else None
 
 
+def compor(nome):
+    """No Mac, "é" pode vir como uma letra só ou como "e" + acento; aqui vira uma letra só."""
+    return unicodedata.normalize("NFC", nome) if MAC else nome
+
+
 def casar_legenda(video, legendas, por_episodio=False):
     """Legenda que combina com o vídeo, ou None se nenhuma ou mais de uma combinar.
 
     Vale o nome idêntico e, depois, nome.<idioma>.ext. Com por_episodio, também o mesmo
     número de episódio.
     """
-    nome = video.stem.lower()
-    regras = [lambda a: a.stem.lower() == nome,
-              lambda a: a.stem.lower().startswith(nome + ".") and "." not in a.stem[len(nome) + 1:]]
+    nome = compor(video.stem).lower()
+    regras = [lambda a: compor(a.stem).lower() == nome,
+              lambda a: (compor(a.stem).lower().startswith(nome + ".")
+                         and "." not in compor(a.stem)[len(nome) + 1:])]
     numero = episodio(video.stem)
     if por_episodio and numero:
         regras.append(lambda a: episodio(a.stem) == numero)
@@ -247,11 +299,14 @@ def filtro_hdr(info):
             "tonemap=mobius:desat=0", "zscale=t=bt709:m=bt709:r=tv", "format=yuv420p10le"]
 
 
-def opcoes_codificador(codificador, pontos=0):
+def opcoes_codificador(codificador, pontos=0, taxa=TAXA_PADRAO):
     """Opções do ffmpeg com a qualidade reduzida em tantos pontos."""
     _, fixas, ajustes, _ = codificador
     opcoes = list(fixas)
     for nome, inicial, passo in ajustes:
+        if inicial == TAXA:
+            opcoes += [nome, str(round(taxa))]
+            continue
         valor = inicial + passo * pontos
         # Só -cq e -crf aceitam casas decimais.
         opcoes += [nome, f"{valor:.1f}" if nome in ("-cq", "-crf") else str(round(valor))]
@@ -434,7 +489,9 @@ class Trabalho(threading.Thread):
         return self.placa or PROCESSADOR[self.formato]
 
     def _opcoes_imagem(self, pontos):
-        opcoes = opcoes_codificador(self._codificador(), pontos)
+        codificador = self._codificador()
+        taxa = TAXA_PADRAO if codificador[3] else self._taxa()  # sem folga: por taxa de bits
+        opcoes = opcoes_codificador(codificador, pontos, taxa)
         opcoes += ["-pix_fmt", formato_pixel(self.placa, self.dez_bits)]
         if self.info.hdr:
             opcoes += ["-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709"]
@@ -468,12 +525,19 @@ class Trabalho(threading.Thread):
         audio = self.info.audios * AUDIO_KBPS * 125 * self.info.duracao
         return max(original * ALVOS[self.modo] * fator * MARGEM - audio, original * 0.4)
 
+    def _taxa(self):
+        """Bits por segundo que levam ao tamanho desejado."""
+        if not self.info.duracao:
+            return TAXA_PADRAO
+        return min(self._calcular_alvo() * 8 / self.info.duracao, TAXA_MAXIMA)
+
     def _medir_pontos(self, tmp):
         """Grava trechos curtos e calcula quanto reduzir a qualidade para caber no alvo."""
-        if not self.quadros:
+        folga = self._codificador()[3]
+        if not self.quadros or not folga:  # sem folga: a taxa de bits já mira o tamanho
             return 0
         self.avisos.put(("texto", T("analisando")))
-        alvo, folga = self._calcular_alvo(), self._codificador()[3]
+        alvo = self._calcular_alvo()
         pontos = 0
         for _ in range(2):  # a segunda medida corrige o erro da primeira estimativa
             tamanho = self._estimar_tamanho(tmp, pontos)
@@ -603,6 +667,9 @@ class Janela:
         self.gravar = tk.BooleanVar(value=True)
         self.faixa = tk.StringVar(value=textos.IDIOMAS[textos.atual][1])
         self.escala = max(raiz.winfo_fpixels("1i") / 96, 1)
+        self.perguntando = None
+        if MAC:
+            self.criar_menu_mac()
 
         raiz.title("Unir Legendas")
         raiz.configure(bg=FUNDO)
@@ -615,6 +682,13 @@ class Janela:
             self.mostrar_inicio()
             self.salvar_config()  # não volta a aparecer, mesmo que a pessoa só feche a janela
 
+    def criar_menu_mac(self):
+        """Menu do alto da tela: sem ele, o Tk mostra os itens dele, em inglês."""
+        barra = tk.Menu(self.raiz)
+        barra.add_cascade(menu=tk.Menu(barra, name="apple", tearoff=False))
+        self.raiz.configure(menu=barra)
+        self.raiz.createcommand("::tk::mac::Quit", self.fechar)  # Cmd+Q também pergunta
+
     def salvar_config(self):
         try:
             salvar_config({"pasta_saida": str(self.pasta_saida) if self.pasta_saida else None,
@@ -626,8 +700,24 @@ class Janela:
 
     def imagem(self, escalas):
         """Imagem no tamanho mais próximo do zoom da tela."""
+        if MAC:
+            try:
+                return self.imagem_retina(escalas)
+            except tk.TclError:
+                pass  # Tk 8.6, ao rodar o script: vale a imagem comum
         escala = min(escalas, key=lambda e: abs(e - self.escala))
         return tk.PhotoImage(master=self.raiz, data=escalas[escala])
+
+    def imagem_retina(self, escalas):
+        """No Mac, a imagem de tamanho dobrado ocupa o espaço da comum e fica nítida (Tk 9)."""
+        if not hasattr(self, "pasta_imagens"):
+            self.pasta_imagens = tempfile.TemporaryDirectory(prefix="unir_legendas_")
+        comum, dobrada = (base64.b64decode(escalas[e]) for e in (1, 2))
+        largura, altura = (int.from_bytes(comum[i:i + 4], "big") for i in (16, 20))
+        arquivo = Path(self.pasta_imagens.name) / f"{zlib.crc32(dobrada):08x}.png"
+        arquivo.write_bytes(dobrada)
+        return tk.Image("nsimage", master=self.raiz, cnf={
+            "source": str(arquivo), "as": "file", "width": largura, "height": altura})
 
     def nova_tela(self):
         """Troca todo o conteúdo da janela, já no idioma atual."""
@@ -778,8 +868,7 @@ class Janela:
                     self.raiz.destroy()
                     return
             self.mostrar_aviso()
-            if messagebox.askyesno(T("erro_atualizar"), T("abrir_pagina", erro=erro),
-                                   parent=self.raiz):
+            if self.perguntar(T("erro_atualizar"), T("abrir_pagina", erro=erro)):
                 webbrowser.open(atualizador.pagina())
 
         mostrar()
@@ -795,9 +884,14 @@ class Janela:
         if os.name == "nt":
             fonte = {"zh": "Microsoft YaHei UI", "zt": "Microsoft JhengHei UI"}.get(
                 textos.atual, fonte)
-        self.f_normal, self.f_forte = (fonte, 10), (fonte, 10, "bold")
-        self.f_titulo, self.f_pequena = (fonte, 16, "bold"), (fonte, 9)
-        self.f_miuda, self.f_link = (fonte, 8), (fonte, 8, "underline")
+        # No Mac, os tamanhos vão em pixels (negativos) e equivalem aos do Windows: em pontos,
+        # o Tk 9 deixaria o texto um terço maior que o Tk 8.6.
+        normal, titulo, pequena, miuda = (-13, -21, -12, -11) if MAC else (10, 16, 9, 8)
+        if MAC:
+            fonte = ".AppleSystemUIFont"
+        self.f_normal, self.f_forte = (fonte, normal), (fonte, normal, "bold")
+        self.f_titulo, self.f_pequena = (fonte, titulo, "bold"), (fonte, pequena)
+        self.f_miuda, self.f_link = (fonte, miuda), (fonte, miuda, "underline")
         e = ttk.Style(self.raiz)
         e.theme_use("clam")
         e.configure(".", background=FUNDO, foreground=TEXTO, font=self.f_normal)
@@ -1087,7 +1181,8 @@ class Janela:
         px = self.px
         _, tela, mostrar = self.criar_dialogo(T("licenca_titulo"))
         ttk.Label(tela, justify="left", wraplength=px(600),
-                  text=T("licenca_texto", versao=FFMPEG_VERSAO)).pack(anchor="w")
+                  text=T("licenca_texto_mac" if MAC else "licenca_texto",
+                         versao=FFMPEG_VERSAO)).pack(anchor="w")
         links = ttk.Frame(tela)
         links.pack(anchor="w", pady=(px(8), px(12)))
         for texto, url in ((T("fonte_ffmpeg"), FFMPEG_FONTE),
@@ -1099,8 +1194,10 @@ class Janela:
         abas.pack(fill="both", expand=True)
         aba = ttk.Frame(abas)
         abas.add(aba, text=T("aba_licenca"))
-        mono = "Consolas" if os.name == "nt" else "DejaVu Sans Mono"
-        caixa = self.criar_caixa(aba, wrap="word", font=(mono, 9))
+        mono = ("Consolas", 9) if os.name == "nt" else ("DejaVu Sans Mono", 9)
+        if MAC:
+            mono = ("Menlo", -11)
+        caixa = self.criar_caixa(aba, wrap="word", font=mono)
         caixa.insert("1.0", self.licenca)
         caixa.configure(state="disabled")
 
@@ -1148,7 +1245,9 @@ class Janela:
         self.quadro_lista.columnconfigure(0, weight=1)
         self.lista = ttk.Treeview(self.quadro_lista, columns=("video", "legenda", "situacao"),
                                   show="headings", height=4, selectmode="browse")
-        for coluna, largura in (("video", 230), ("legenda", 230), ("situacao", 100)):
+        # A fonte do Mac é um pouco mais larga: "Sans sous-titres" não caberia em 100.
+        nomes, situacao = (225, 110) if MAC else (230, 100)
+        for coluna, largura in (("video", nomes), ("legenda", nomes), ("situacao", situacao)):
             self.lista.heading(coluna, text=T(coluna), anchor="w")
             self.lista.column(coluna, width=px(largura), minwidth=px(60), anchor="w")
         self.lista.tag_configure("falta", foreground=VERMELHO)
@@ -1254,6 +1353,8 @@ class Janela:
 
     def pedir_arquivos(self, titulo, tipo, extensoes, vizinho, varios=True):
         opcoes = {"initialdir": str(vizinho.parent)} if vizinho else {}
+        if MAC:
+            opcoes["message"] = titulo  # lá a janela de escolha não mostra o título
         pedir = filedialog.askopenfilenames if varios else filedialog.askopenfilename
         escolha = pedir(parent=self.raiz, title=titulo,
                         filetypes=[(tipo, " ".join("*" + e for e in extensoes))], **opcoes)
@@ -1321,9 +1422,11 @@ class Janela:
     def iniciar(self):
         ffmpeg = achar_ffmpeg()
         if not ffmpeg:
-            messagebox.showerror(
-                T("sem_ffmpeg"), T("sem_ffmpeg_texto", comando="winget install Gyan.FFmpeg"),
-                parent=self.raiz)
+            texto = T("sem_ffmpeg_texto", comando="winget install Gyan.FFmpeg")
+            if MAC:  # só acontece ao rodar o script; o .app já traz o ffmpeg
+                texto = T("sem_ffmpeg_texto", comando="brew install ffmpeg").replace(
+                    "cmd", "Terminal")
+            messagebox.showerror(T("sem_ffmpeg"), texto, parent=self.raiz)
             return
         destino = self.destino()
         if not self.pasta_saida:
@@ -1459,15 +1562,57 @@ class Janela:
         if os.name == "nt":
             # Abre o Explorer já com o arquivo selecionado.
             subprocess.Popen(f'explorer /select,"{self.saida}"')
+        elif MAC:
+            subprocess.Popen(["open", "-R", str(self.saida)])  # idem, no Finder
         else:
-            subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open",
-                              str(self.saida.parent)])
+            subprocess.Popen(["xdg-open", str(self.saida.parent)])
+
+    def perguntar(self, titulo, texto):
+        """Pergunta de sim ou não."""
+        if MAC:
+            return self.perguntar_mac(titulo, texto)
+        return messagebox.askyesno(titulo, texto, parent=self.raiz)
+
+    def perguntar_mac(self, titulo, texto):
+        """No idioma do app: no Mac, os botões da caixa pronta são sempre em inglês."""
+        if self.perguntando:
+            return False
+        px, raiz, resposta = self.px, self.raiz, tk.BooleanVar(value=False)
+        self.perguntando = j = tk.Toplevel(raiz, bg=FUNDO)
+        j.title(titulo)
+        j.transient(raiz)
+        j.resizable(False, False)
+        tela = ttk.Frame(j, padding=px(20))
+        tela.pack()
+        ttk.Label(tela, text=texto, wraplength=px(380), justify="left").pack(anchor="w")
+        botoes = ttk.Frame(tela)
+        botoes.pack(anchor="e", pady=(px(18), 0))
+
+        def responder(valor):
+            resposta.set(valor)
+            j.destroy()
+
+        nao = ttk.Button(botoes, text=T("nao"), command=lambda: responder(False))
+        nao.pack(side="left", padx=(0, px(8)))
+        ttk.Button(botoes, text=T("sim"), command=lambda: responder(True)).pack(side="left")
+        j.bind("<Escape>", lambda _: responder(False))
+        j.bind("<Return>", lambda _: j.focus_get().invoke())
+        j.protocol("WM_DELETE_WINDOW", lambda: responder(False))
+        j.geometry(f"+{raiz.winfo_rootx() + px(80)}+{raiz.winfo_rooty() + px(120)}")
+        j.grab_set()
+        nao.focus_set()
+        raiz.wait_window(j)
+        self.perguntando = None
+        return resposta.get()
 
     def fechar(self):
         t = self.trabalho
         if t:
-            if not messagebox.askyesno(T("fechar"), T("fechar_ocupado"), parent=self.raiz):
+            if not self.perguntar(T("fechar"), T("fechar_ocupado")):
                 return
+            if MAC:  # lá a fila continua andando enquanto a pergunta está aberta
+                t = self.trabalho
+        if t:
             t.cancelar()
             t.join(5)  # dá tempo de apagar o arquivo incompleto
         self.fechando.set()
