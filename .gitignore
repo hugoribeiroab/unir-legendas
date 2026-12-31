@@ -1,0 +1,8 @@
+__pycache__/
+build/
+dist/
+ffmpeg*
+*.spec
+versao-windows.txt
+relatorio.txt
+.DS_Store
