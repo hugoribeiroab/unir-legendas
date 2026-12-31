@@ -5,8 +5,9 @@
 3. Digite um número maior que o último, sempre com três partes (2.0.1, 2.1.0), e o que mudou.
 4. Espere ficar verde. A versão aparece em **Releases**, e os apps instalados passam a avisar.
 
-O GitHub gera o app, abre e testa num Windows de verdade (os dois modos, H.264, H.265 e todos os
-idiomas) e só publica se tudo passar. Se ficar vermelho, nada foi publicado: abra a etapa que
+O GitHub gera os três apps (Windows, Mac Apple Silicon e Mac Intel), abre e testa cada um num
+computador de verdade (os dois modos, H.264, H.265 e todos os idiomas) e só publica se todos
+passarem. Se ficar vermelho, nada foi publicado: abra a etapa que
 falhou para ver o motivo.
 
 Que número usar: só correções, mude o último (2.0.**1**); recurso novo, o do meio (2.**1**.0).
@@ -21,18 +22,17 @@ ligada e não aceite colaboradores que você não conhece.
 Não mude o nome dos arquivos publicados (`ARQUIVOS` em `atualizador.py`), nem o nome do
 repositório: as versões já instaladas procuram por eles.
 
-## Incluir o Mac
+## Gerar o app no próprio Mac
 
-O código do Mac foi adaptado à parte e precisa ser juntado aqui. No Mac:
+Com o Python 3.13 instalado, na pasta do projeto:
 
-1. Clone este repositório e aplique as adaptações de Mac por cima, sem mudar o Windows.
-   Tudo o que for só de um sistema deve ficar atrás de `os.name == "nt"` ou
-   `sys.platform == "darwin"`.
-2. Crie `ferramentas/gerar_mac.sh`, que baixa o ffmpeg conferindo a soma, gera o `.app`, assina
-   com `codesign -s -` e compacta com `ditto -c -k --keepParent` em
-   `dist/Unir-Legendas-Mac-Apple-Silicon.zip` e `dist/Unir-Legendas-Mac-Intel.zip`.
-3. Em `.github/workflows/publicar.yml`, crie o job `mac` (runners de Apple Silicon e de Intel),
-   rode o app gerado com `--autoteste relatorio.txt` e mude para `needs: [windows, mac]`.
-4. Teste em `atualizador.py` a parte de Mac, que ainda não foi testada: troca do `.app`, app
-   aberto direto da pasta Downloads (AppTranslocation) e certificados HTTPS no app empacotado.
-5. Ajuste a etapa Publicar e o README, que hoje só falam do Windows e do ffmpeg dele.
+```bash
+./ferramentas/gerar_mac.sh
+```
+
+O app do chip daquele Mac fica em `dist/`. O script usa `ferramentas/mac/montar.py`, que baixa
+tudo com versão e soma fixas. Ao trocar o ffmpeg de Mac, mude `FFMPEG` nesse arquivo,
+`FFMPEG_VERSAO` em `unir_legendas_app.py`, a lista `bibliotecas-mac.tsv`, o README e a etapa
+Publicar em `.github/workflows/publicar.yml`.
+
+O código é um só. O que for só de um sistema fica atrás de `os.name == "nt"` ou `MAC`.

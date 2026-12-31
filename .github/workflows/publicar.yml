@@ -56,8 +56,41 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
+  mac:
+    strategy:
+      matrix:
+        include:
+          - runner: macos-15 # Apple Silicon
+            nome: Unir-Legendas-Mac-Apple-Silicon
+          - runner: macos-15-intel
+            nome: Unir-Legendas-Mac-Intel
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.13"
+      - name: Preparar a versão
+        run: python ferramentas/preparar.py "$VERSAO" "$GITHUB_REPOSITORY"
+      - name: Gerar o app
+        run: ./ferramentas/gerar_mac.sh
+      - name: Testar o app gerado
+        timeout-minutes: 15
+        run: |
+          codigo=0
+          "dist/Unir Legendas.app/Contents/MacOS/Unir Legendas" --autoteste "$PWD/relatorio.txt" || codigo=$?
+          cat relatorio.txt
+          exit $codigo
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ${{ matrix.nome }}
+          path: dist/${{ matrix.nome }}.zip
+          if-no-files-found: error
+          compression-level: 0
+
   publicar:
-    needs: windows # ao incluir o Mac: needs: [windows, mac]
+    needs: [windows, mac]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -76,6 +109,10 @@ jobs:
             printf '%s\n\n' "${NOVIDADES:-Melhorias e correções.}"
             echo "**Windows:** baixe \`Unir-Legendas-Windows.exe\`. Quem já tem a versão 2.0.0 ou mais nova recebe o aviso no próprio app."
             echo
-            echo "Inclui o FFmpeg 9.0.2 (GPLv3): [código-fonte](https://github.com/FFmpeg/FFmpeg/tree/n9.0.2), [compilação](https://github.com/GyanD/codexffmpeg/releases/tag/9.0.2) e [bibliotecas](https://github.com/$GH_REPO/blob/v$numero/bibliotecas.tsv)."
+            echo "**Mac (macOS 12 ou mais novo):** baixe \`Unir-Legendas-Mac-Apple-Silicon.zip\` se o chip for M1 ou mais novo, ou \`Unir-Legendas-Mac-Intel.zip\` se o processador for Intel. Veja [como abrir na primeira vez](https://github.com/$GH_REPO#no-mac)."
+            echo
+            echo "O app de Windows inclui o FFmpeg 9.0.2 (GPLv3): [código-fonte](https://github.com/FFmpeg/FFmpeg/tree/n9.0.2), [compilação](https://github.com/GyanD/codexffmpeg/releases/tag/9.0.2) e [bibliotecas](https://github.com/$GH_REPO/blob/v$numero/bibliotecas.tsv)."
+            echo
+            echo "O app de Mac inclui o jellyfin-ffmpeg 8.1.4 (GPLv3): [código-fonte](https://github.com/jellyfin/jellyfin-ffmpeg/tree/v8.1.4-1), [compilação](https://github.com/jellyfin/jellyfin-ffmpeg/releases/tag/v8.1.4-1) e [bibliotecas](https://github.com/$GH_REPO/blob/v$numero/bibliotecas-mac.tsv)."
           } > notas.md
           gh release create "v$numero" arquivos/* --target "$GITHUB_SHA" --title "Unir Legendas $numero" --notes-file notas.md --latest

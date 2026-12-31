@@ -1,4 +1,7 @@
 """Textos do aplicativo em todos os idiomas."""
+import re
+import subprocess
+import sys
 
 # Português primeiro; os demais em ordem alfabética do nome que aparece no botão.
 # Código: (nome no próprio idioma, código da faixa de legenda, codificação antiga das legendas)
@@ -307,6 +310,8 @@ TEXTOS = {
         "The video isn’t ready yet. Cancel and close?",
         "Das Video ist noch nicht fertig. Abbrechen und schließen?",
         "视频尚未完成。要取消并关闭吗？", "Видео ещё не готово. Отменить и закрыть?"),
+    "sim": ("Sim", "Sí", "Oui", "Yes", "Ja", "是", "Да"),
+    "nao": ("Não", "No", "Non", "No", "Nein", "否", "Нет"),
 
     # configurações
     "config": ("Configurações", "Configuración", "Paramètres", "Settings", "Einstellungen",
@@ -485,6 +490,34 @@ TEXTOS = {
         "FFmpeg распространяется по GNU General Public License версии 3 или более поздней, без "
         "каких-либо гарантий. Вы можете копировать, изменять и распространять его на условиях "
         "приведённой ниже лицензии."),
+    "licenca_texto_mac": (
+        "Este aplicativo inclui o jellyfin-ffmpeg {versao}, a versão do FFmpeg com as alterações "
+        "do projeto Jellyfin. Ele é distribuído sob a GNU General Public License, versão 3 ou "
+        "posterior, sem nenhuma garantia. Você pode copiá-lo, modificá-lo e redistribuí-lo nos "
+        "termos da licença abaixo.",
+        "Esta aplicación incluye jellyfin-ffmpeg {versao}, la versión de FFmpeg con los cambios "
+        "del proyecto Jellyfin. Se distribuye bajo la GNU General Public License, versión 3 o "
+        "posterior, sin ninguna garantía. Puedes copiarlo, modificarlo y redistribuirlo según "
+        "los términos de la licencia siguiente.",
+        "Cette application inclut jellyfin-ffmpeg {versao}, la version de FFmpeg modifiée par le "
+        "projet Jellyfin. Elle est distribuée sous la GNU General Public License, version 3 ou "
+        "ultérieure, sans aucune garantie. Vous pouvez la copier, la modifier et la redistribuer "
+        "selon les termes de la licence ci-dessous.",
+        "This app includes jellyfin-ffmpeg {versao}, the version of FFmpeg with the Jellyfin "
+        "project’s changes. It is distributed under the GNU General Public License, version 3 or "
+        "later, without any warranty. You may copy, modify and redistribute it under the terms "
+        "of the license below.",
+        "Diese App enthält jellyfin-ffmpeg {versao}, die FFmpeg-Version mit den Änderungen des "
+        "Jellyfin-Projekts. Sie wird unter der GNU General Public License, Version 3 oder "
+        "später, ohne jede Gewährleistung verbreitet. Sie dürfen sie gemäß der untenstehenden "
+        "Lizenz kopieren, verändern und weitergeben.",
+        "本应用包含 jellyfin-ffmpeg {versao}，即包含 Jellyfin 项目改动的 FFmpeg 版本。它依据 GNU "
+        "通用公共许可证第 3 版或更高版本发布，不提供任何担保。您可以按照以下许可证的条款复制、"
+        "修改和再分发。",
+        "Приложение включает jellyfin-ffmpeg {versao} — версию FFmpeg с изменениями проекта "
+        "Jellyfin. Она распространяется по GNU General Public License версии 3 или более "
+        "поздней, без каких-либо гарантий. Вы можете копировать, изменять и распространять её "
+        "на условиях приведённой ниже лицензии."),
     "fonte_ffmpeg": (
         "Código-fonte do FFmpeg", "Código fuente de FFmpeg", "Code source de FFmpeg",
         "FFmpeg source code", "FFmpeg-Quellcode", "FFmpeg 源代码", "Исходный код FFmpeg"),
@@ -600,6 +633,8 @@ TRADICIONAL = {
     "sem_pasta_texto": "此資料夾已不存在或已中斷連線：\n\n{pasta}\n\n"
                        "請點選視窗角落的齒輪選擇其他資料夾。",
     "fechar_ocupado": "影片尚未完成。要取消並關閉嗎？",
+    "sim": "是",
+    "nao": "否",
     "config": "設定",
     "aba_geral": "一般",
     "aba_video": "固定字幕",
@@ -629,6 +664,9 @@ TRADICIONAL = {
     "licenca_texto": "本應用程式包含未經修改的 FFmpeg {versao}，採用 gyan.dev 的「essentials」建置版本。"
                      "FFmpeg 依據 GNU 通用公共授權條款第 3 版或更新版本發布，不提供任何擔保。"
                      "您可以依照以下授權條款複製、修改和再散布。",
+    "licenca_texto_mac": "本應用程式包含 jellyfin-ffmpeg {versao}，即包含 Jellyfin 專案變更的 FFmpeg "
+                         "版本。它依據 GNU 通用公共授權條款第 3 版或更新版本發布，不提供任何擔保。"
+                         "您可以依照以下授權條款複製、修改和再散布。",
     "fonte_ffmpeg": "FFmpeg 原始碼",
     "pagina_compilacao": "建置版本頁面",
     "aba_licenca": "GPLv3 授權條款",
@@ -666,8 +704,25 @@ def escolher(codigo):
     atual = codigo
 
 
+def idioma_do_mac():
+    """Primeiro idioma dos Ajustes do Sistema, se o app o tiver; senão, inglês."""
+    try:
+        lista = subprocess.run(["/usr/bin/defaults", "read", "-g", "AppleLanguages"],
+                               stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                               stderr=subprocess.DEVNULL, timeout=5).stdout.decode()
+    except (OSError, subprocess.TimeoutExpired):
+        return "en"
+    m = re.search(r"[A-Za-z]{2,3}(?:-[A-Za-z0-9]+)*", lista)  # ex.: pt-BR, zh-Hant-TW
+    partes = m[0].split("-") if m else ["en"]
+    if partes[0] == "zh":
+        return "zt" if {"Hant", "TW", "HK", "MO"} & set(partes[1:]) else "zh"
+    return partes[0] if partes[0] in IDIOMAS else "en"
+
+
 def idioma_do_sistema():
     """Idioma do Windows, se o app o tiver; senão, inglês."""
+    if sys.platform == "darwin":
+        return idioma_do_mac()
     try:
         import ctypes
         codigo = ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0xFFFF

@@ -1,0 +1,32 @@
+Brotli	1.2.0	https://github.com/google/brotli/tree/v1.2.0
+chromaprint	1.6.2	https://github.com/acoustid/chromaprint/tree/3b38c100022bdfb49be7797c4828a476f1621d55
+dav1d	fea5342	https://code.videolan.org/videolan/dav1d/-/tree/fea5342874fecce9020b0580073962b1e4999b15
+Fontconfig	2.17.1	https://chromium.googlesource.com/external/fontconfig/+/6d0a98982ec351c165c9224c8b7dbdfca3010e47
+freetype	2.15.0-71-g696b526	https://github.com/freetype/freetype/tree/696b5265ec9a5c8015d5def6ad46b6472446b76a
+fribidi	1.0.18	https://github.com/fribidi/fribidi/tree/15393e4937aa95bcf865d92143735746aeb654fa
+GMP	6.1.0-1668-gf909591	https://github.com/BtbN/gmplib/tree/f9095918ead819c0a2340232891b5acac24b8085
+GNU gettext	1.0	https://ftp.gnu.org/gnu/gettext/
+harfbuzz	15.2.0	https://github.com/harfbuzz/harfbuzz/tree/ed51d202cfd0c29372d3ee056eb0dc715688a410
+LAME	r6531	https://svn.code.sf.net/p/lame/svn/trunk/lame
+libass	0.17.5	https://github.com/libass/libass/tree/4a05d8127f525943ebf45fdc6497c9e665947f0d
+libbluray	c0aaaab	https://code.videolan.org/videolan/libbluray/-/tree/c0aaaab2150192aa329dd11c5531db545e5d902b
+libogg	1.3.6-7-g06a5e02	https://github.com/xiph/ogg/tree/06a5e0262cdc28aa4ae6797627a783b5010440f0
+libopenmpt	0.8.10	https://github.com/OpenMPT/openmpt/tree/dc4ddcf682763d55c33dcf6c874a3153dea7b304
+libpng	1.6.58	https://github.com/glennrp/libpng/tree/v1.6.58
+libudfread	8394f9d	https://code.videolan.org/videolan/libudfread/-/tree/8394f9d70c83138e87a688b65af07f4caa6119ec
+libunibreak	8.0.1	https://github.com/adah1972/libunibreak/tree/ff24f284a567a006c183b3507b6c650d6ec68b94
+libvpx	6df3ec3	https://chromium.googlesource.com/webm/libvpx/+/6df3ec34557879fff673706f4a1d9fbd0f3a6f0e
+libwebp	4fa2191	https://chromium.googlesource.com/webm/libwebp/+/4fa21912338357f89e4fd51cf2368325b59e9bd9
+Ne10	502bbc4	https://github.com/gnattu/Ne10/tree/502bbc4ab65fe83114d618363510fd4ffb7a8c46
+OpenSSL	3.6.5	https://github.com/openssl/openssl/tree/openssl-3.6.5
+opus	1.6.1-139-g02ba31e	https://github.com/xiph/opus/tree/02ba31e11009478dfde4a0604f2e56a8cefd7548
+srt	1.5.7	https://github.com/Haivision/srt/tree/899348d8318eb9a3c5a5b6ec43c4a1114288773a
+SVT-AV1	4.3.1	https://github.com/AOMediaCodec/SVT-AV1/tree/462771f87694e959cc1d3f9addde23d7015662e3
+theora	1.2.0-17-g28fd5ec	https://github.com/xiph/theora/tree/28fd5ec77f0ad0e07a371cef1047828116f6bd8a
+vorbis	1.3.7-37-g1b75110	https://github.com/xiph/vorbis/tree/1b75110b5a2754ba1931d82dd83cb822b266a21d
+x264	r3223 (0480cb0)	https://code.videolan.org/videolan/x264/-/tree/0480cb05fa188d37ae87e8f4fd8f1aea3711f7ee
+x265	4.4	https://github.com/Multicorewareinc/x265/tree/8a37c0476b0399002f45c371bfafaea1c3176838
+XZ Utils (liblzma)	5.8.5	https://github.com/tukaani-project/xz/tree/v5.8.5
+zimg	3.0.6-256-g61d7ab2	https://github.com/sekrit-twc/zimg/tree/61d7ab240bcb28a8f3161d36a7d27fb1a0576167
+zlib	1.4-55-g3a4e515	https://github.com/madler/zlib/tree/3a4e51569cbdf19726935cd308e69d395d051935
+zvbi	0.2.46	https://github.com/zapping-vbi/zvbi/tree/34bb6f660c5c1bacd4a66cc7b22311e4ca3c1ab5
